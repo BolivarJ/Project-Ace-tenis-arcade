@@ -60,7 +60,7 @@ export function Controller() {
     const l = new ControllerLink(code, { relayOnly: params.has('relay') });
     link.current = l;
     l.onChange = () => redraw((n) => n + 1);
-    l.onGame = (g) => { setGame(g); pipe.current.detector.setMode(g.serve ? 'serve' : 'rally'); if (g.serve) buzzIf(40); };
+    l.onGame = (g) => { setGame(g); pipe.current.detector.setMode(g.serve ? 'serve' : 'rally', !!g.tossed); if (g.serve && !g.tossed) buzzIf(40); };
     l.onFeedback = (f) => {
       if (f <= Feedback.LATE) { thwack(f === Feedback.PERFECT); buzzIf(f === Feedback.PERFECT ? [45, 30, 45] : 35); } else if (f === Feedback.POINT_WON) buzzIf([60, 60, 60]);
       setFlash((x) => ({ id: ++flashId.current, text: RESULT[f], sub: f <= Feedback.LATE && x ? x.text : '', power: f <= Feedback.LATE && x ? x.power : 0 }));
@@ -172,7 +172,7 @@ export function Controller() {
       )}
 
       {step === 'play' && !menu && (
-        <section className="racket">
+        <section className="racket" onPointerDown={(e) => { if (!touch && game.screen === 'play' && game.serve && !game.tossed && !(e.target as HTMLElement).closest('button')) { link.current?.swing({ type: Swing.TOSS, power: 0.5, direction: 0, confidence: 1, ageMs: 0, timestamp: performance.now() }); show(Swing.TOSS, 0); } }}>
           {touch && <SwipePad serve={game.serve} hand={saved.hand} onSwing={(type, power, direction, ageMs) => { link.current?.swing({ type, power, direction, confidence: 1, ageMs, timestamp: performance.now() }); show(type, power); }} />}
           <div className="strings" aria-hidden />
           {flash && <div key={flash.id} className="flash" role="status"><b>{flash.text}</b>{flash.sub && <span>{flash.sub}</span>}{flash.power > 0 && <i style={{ transform: `scaleX(${flash.power})` }} />}</div>}
@@ -181,7 +181,7 @@ export function Controller() {
               : game.screen === 'paused' ? t('Paused', 'En pausa')
               : game.screen === 'over' ? (game.won ? t('You won', 'Ganaste') : t('Match over', 'Fin del partido'))
               : game.screen === 'lobby' ? (me?.ready ? t('Ready. Look at the computer.', 'Listo. Mira el computador.') : t('Try a few swings, then tap Ready', 'Haz unos golpes de prueba y toca Listo'))
-              : game.serve ? (touch ? t('Swipe up to toss, then down to serve', 'Desliza arriba para lanzar y abajo para sacar') : t('Your serve: raise the phone, then swing down', 'Tu saque: levanta el celular y golpea hacia abajo'))
+              : game.serve ? (touch ? t('Swipe up to toss, then down to serve', 'Desliza arriba para lanzar y abajo para sacar') : game.tossed ? t('Now swing', 'Ahora golpea') : t('Your serve: raise the phone or tap here to toss the ball', 'Tu saque: levanta el celular o toca aquí para lanzar la pelota'))
               : game.score}
           </p>
           {game.screen === 'lobby' && !bad && <button className={`go${me?.ready ? ' off' : ''}`} onClick={() => l?.ready(!me?.ready)}>{me?.ready ? t('Not ready yet', 'Todavía no') : t('Ready', 'Listo')}</button>}

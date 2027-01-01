@@ -25,6 +25,8 @@ try {
     const done = new WeakSet(); let served = -1;
     window.__log = { swings: 0, hits: [0, 0], whiffs: {}, quality: {} };
     const handle = window.ace.handle.bind(window.ace);
+    window.__rally = [];
+    const onSwing = window.ace.link.onSwing; window.ace.link.onSwing = (slot, a) => { if (window.ace.match.phase === 'rally') window.__rally.push(a.msg.type); onSwing(slot, a); };
     window.ace.handle = (e) => { if (e.type === 'hit') { window.__log.hits[e.player]++; window.__log.quality[e.quality] = (window.__log.quality[e.quality] ?? 0) + 1; } if (e.type === 'whiff') { const p = window.ace.match.players[e.player], k = `${e.reason}:${p.swing?.stroke}:${p.swing?.type}:${p.swing?.error.toFixed(2)}:${(window.ace.match.ball.z - p.z).toFixed(1)}`; window.__log.whiffs[k] = (window.__log.whiffs[k] ?? 0) + 1; } handle(e); };
     setInterval(() => {
       const m = window.ace.match; if (window.ace.config.mode !== 'versus') return;
@@ -38,6 +40,8 @@ try {
   const r = await host.evaluate(() => ({ phase: window.ace.match.phase, winner: window.ace.match.score.winner, log: window.__log, traces: window.ace.traces, loss: [0, 1].map((i) => { const s = window.ace.link.seats.get(i).stats; return { received: s.received, lost: s.lost, rtt: s.rtt, jitter: s.jitter }; }) }));
   console.log('  ' + JSON.stringify(r.log), JSON.stringify(r.loss));
   check(r.phase === 'match-over' && r.winner !== null, `full match finished in ${Math.round((Date.now() - t0) / 1000)} s`);
+  const rally = await host.evaluate(() => window.__rally);
+  check(rally.length > 2 && rally.every((x) => x < 5), `after the serve, phones recognise real strokes again (${rally.join()})`);
   check(r.log.hits[0] > 1 && r.log.hits[1] > 1, 'each phone hit with its own player');
   const avg = (k) => (r.traces.reduce((a, x) => a + (x[k] ?? 0), 0) / r.traces.length).toFixed(1);
   console.log(`  measured on this machine (loopback, not Wi-Fi): peak-to-send ${avg('ageMs')} ms, RTT ${avg('rtt')} ms, receive-to-simulation ${avg('toSimMs')} ms, receive-to-frame ${avg('toFrameMs')} ms`);

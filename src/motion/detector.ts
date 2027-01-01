@@ -1,7 +1,7 @@
 import { Swing, type SwingType } from '../../shared/protocol.ts';
 import type { Hand } from '../../shared/room.ts';
 import { Orientation, UP } from './fusion.ts';
-import { clamp01, cross, dot, len, type V3 } from './math.ts';
+import { clamp01, cross, dot, len, rotate, type V3 } from './math.ts';
 import type { MotionSample } from './types.ts';
 
 export interface DetectorConfig {
@@ -65,18 +65,27 @@ export class SwingDetector {
   private prep = 0;
   private raisedSince: number | null = null;
   private tossed = false;
+  private hostTossed = false;
+  private tossedAt = 0;
+  /** Lowest elevation since a toss became possible: raising is measured from there, whatever the calibrated pose. */
+  private low = Infinity;
+  /** m/s, upward speed of the hand, leaking so that drift fades. */
+  private rise = 0;
+  private risePeak = 0;
   private lastOmega = 0;
 
   constructor(config: Partial<DetectorConfig> = {}) { this.config = { ...DEFAULT_CONFIG, ...config }; }
 
   calibrate(accel: V3, bias: V3) {
     this.orientation.reset(accel, bias);
-    this.track = null; this.prep = 0; this.raisedSince = null; this.tossed = false; this.lastSwing = { t: -1e9, peak: 0 };
+    this.track = null; this.prep = 0; this.tossed = false; this.rearm(); this.lastSwing = { t: -1e9, peak: 0 };
   }
-  setMode(m: 'rally' | 'serve') {
-    if (m === this.mode) return;
-    this.mode = m; this.tossed = false; this.raisedSince = null;
+  /** The game says what this phone is doing. Called on every change, including a toss that came down unused. */
+  setMode(m: 'rally' | 'serve', tossed = false) {
+    if (m === this.mode && tossed === this.hostTossed) return;
+    this.mode = m; this.tossed = this.hostTossed = tossed; this.rearm();
   }
+  private rearm() { this.raisedSince = null; this.low = Infinity; this.rise = this.risePeak = 0; }
 
   push(s: MotionSample): DetectedSwing | null {
     const dt = Math.min(0.1, (s.t - this.prevT) / 1000);
@@ -102,7 +111,9 @@ export class SwingDetector {
     const k = 1 / c.sensitivity;
     let out: DetectedSwing | null = null;
 
-    if (this.mode === 'serve' && !this.tossed) out = this.detectToss(s.t, elevation, omega);
+    // If the game never confirmed a toss, allow another one.
+    if (this.mode === 'serve' && this.tossed && !this.hostTossed && s.t - this.tossedAt > 1500) { this.tossed = false; this.rearm(); }
+    if (this.mode === 'serve' && !this.tossed) out = this.detectToss(s.t, elevation, omega, rotate(this.orientation.q, s.accel)[2] - 9.81, dt);
 
     if (!this.track) {
       this.prep = this.prep * Math.exp(-dt / 0.5) + yawRate * dt;
@@ -146,12 +157,16 @@ export class SwingDetector {
     return out;
   }
 
-  private detectToss(t: number, elevation: number, omega: number): DetectedSwing | null {
-    // Raising the racket above ~40 degrees and pausing is the service preparation.
-    if (elevation > 0.7 && omega < 6) {
+  /** Service preparation: either the racket tilts up by 25 degrees and settles, or the whole hand is lifted. */
+  private detectToss(t: number, elevation: number, omega: number, upward: number, dt: number): DetectedSwing | null {
+    this.low = Math.min(this.low, elevation);
+    this.rise = (this.rise + upward * dt) * Math.exp(-dt / 0.5);
+    this.risePeak = Math.max(this.risePeak * Math.exp(-dt / 0.6), this.rise);
+    const lifted = this.risePeak > 0.7 && this.rise < this.risePeak * 0.5 && omega < 6;
+    if (lifted || (elevation - this.low > 0.44 && elevation > 0.25 && omega < 6)) {
       this.raisedSince ??= t;
-      if (t - this.raisedSince > 90) {
-        this.tossed = true;
+      if (t - this.raisedSince > (lifted ? 30 : 90)) {
+        this.tossed = true; this.tossedAt = t;
         return {
           type: Swing.TOSS, power: 0.5, direction: 0, confidence: 1, peakAt: t, detectedAt: t,
           features: { peakOmega: omega, peakAccel: 0, angle: 0, straightness: 1, duration: 0, yaw: 0, lift: 1, startElevation: elevation, endElevation: elevation, heading: 0, prepared: true },
@@ -192,13 +207,14 @@ export class SwingDetector {
     }
     const prepared = Math.abs(this.prep) > 0.2 && Math.sign(this.prep) !== Math.sign(tr.yaw);
     // From rest and without a backswing, this may itself BE the backswing: ask for more speed.
-    if ((type === Swing.FOREHAND || type === Swing.BACKHAND) && !prepared && tr.peak < c.minPeak * k * c.backswingGuard) return this.reject('weak');
+    if (this.mode === 'rally' && (type === Swing.FOREHAND || type === Swing.BACKHAND) && !prepared && tr.peak < c.minPeak * k * c.backswingGuard) return this.reject('weak');
 
     if (this.mode === 'serve') {
       // Any committed swing serves; raising the racket quickly is still preparation.
       if (type === Swing.LOB) return null;
       type = Swing.SERVE;
-      this.tossed = false; this.raisedSince = null;
+      // The arm coming back up afterwards is not another toss.
+      this.tossed = true; this.tossedAt = t; this.rearm();
     }
     const omegaPower = clamp01((tr.peak - c.minPeak * k) / ((c.maxPeak - c.minPeak) * k));
     const accelPower = clamp01((tr.peakAccel - 6) / 45);

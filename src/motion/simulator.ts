@@ -3,7 +3,7 @@ import { TIP, UP } from './fusion.ts';
 import type { RawSample } from './types.ts';
 
 /** SYNTHETIC sensor data for development and automated tests. Not a substitute for real phones. */
-export type GestureName = 'forehand' | 'backhand' | 'smash' | 'lob' | 'serve' | 'idle' | 'fidget' | 'shake' | 'walk' | 'slow-reposition' | 'knock' | 'roll';
+export type GestureName = 'forehand' | 'backhand' | 'smash' | 'lob' | 'serve' | 'idle' | 'fidget' | 'shake' | 'walk' | 'slow-reposition' | 'knock' | 'roll' | 'lift';
 export interface SimOptions {
   rate: number; /** 1 = ordinary swing */ strength: number; hand: 'left' | 'right'; noise: number; bias: V3;
   /** emulate the inverted accelerometer sign */ inverted: boolean; /** emulate alpha=z naming */ legacyAxes: boolean;
@@ -30,6 +30,7 @@ const KEYS: Record<GestureName, (v: number) => Key[]> = {
   'slow-reposition': () => [[0, 0, 0], [0.9, d(80), d(20)], [1.6, d(80), d(20)], [2.6, d(-40), d(-30)], [3.4, 0, 0]],
   knock: () => [[0, 0, 0], [0.5, 0, 0], [0.52, d(6), d(3)], [0.54, d(-2), 0], [0.58, 0, 0], [1.2, 0, 0]],
   roll: () => [[0, 0, 0], [2, 0, 0]],
+  lift: () => [[0, 0, 0], [2, 0, 0]],
 };
 
 /** Monotone cubic (Fritsch-Carlson) so keyframes never overshoot into spurious counter-rotations. */
@@ -66,7 +67,9 @@ export function simulate(gesture: GestureName, options: Partial<SimOptions> = {}
     return qnorm(qmul(qmul(yaw, axisAngle([1, 0, 0], elev + wobble)), axisAngle(TIP, roll)));
   };
   const ARM = 0.55; // m from shoulder/elbow pivot to the phone
-  const pos = (t: number) => scale(rotate(pose(t), TIP), ARM);
+  /** 'lift' raises the whole hand 45 cm in half a second. */
+  const height = (t: number) => { if (gesture !== 'lift') return 0; const u = Math.max(0, Math.min(1, (t - lead - 0.3) / 0.5)); return 0.45 * u * u * u * (10 - 15 * u + 6 * u * u); };
+  const pos = (t: number) => add(scale(rotate(pose(t), TIP), ARM), [0, 0, height(t)]);
   const end = lead + keys[keys.length - 1]![0] + 0.5;
   const samples: RawSample[] = [];
   let peak = 0, peakAt = 0;

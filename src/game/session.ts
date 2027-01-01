@@ -146,7 +146,7 @@ class Session {
           this.callout(q[e.quality][0], `${Math.round(e.speed * 3.6)} km/h`, e.player);
           this.feedback(e.player, q[e.quality][1]);
         }
-        this.syncHud();
+        this.syncHud(); this.syncPhones(); // the serve is over: phones go back to recognising every stroke
         break;
       }
       case 'swing': if (live) sound.whoosh(0); break;
@@ -292,6 +292,7 @@ class Session {
       this.link.game(me, {
         screen: s.winner !== null ? 'over' : this.running ? 'play' : 'paused',
         serve: !m.training && m.server.index === me && (m.phase === 'serve' || m.phase === 'toss'),
+        tossed: m.phase === 'toss',
         score: m.training ? '' : `${localLabel(s.label(me))} - ${localLabel(s.label((1 - me) as 0 | 1))}`,
         ...(s.winner !== null ? { won: s.winner === me } : {}),
       });

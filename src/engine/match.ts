@@ -63,7 +63,8 @@ export interface TrainingStats { hits: number; streak: number; best: number; poi
 
 /** Shortest time from a swing arriving to contact: enough for the racket to be seen moving. */
 const MIN_WINDUP = 0.025;
-const WARP_FADE = Math.exp(-1 / 120 / 0.04);
+const MAX_WARP = 0.8;
+const WARP_FADE = Math.exp(-1 / 120 / 0.03);
 const HISTORY = 36; // 300 ms at 120 Hz
 const TOSS_V = 5.5;
 const TOSS_Y = 1.55;
@@ -100,6 +101,7 @@ export class Match {
   /** Visual offset that fades after a rewound contact, so the ball glides to the racket instead of jumping. Never used by the rules. */
   readonly warp = { x: 0, y: 0, z: 0 };
   private serveShot = false;
+  private tossWanted = -1e9;
   private touchedCord = false;
   private rng: number;
   private ai: { who: number; at: number; input: SwingInput }[] = [];
@@ -149,7 +151,7 @@ export class Match {
         break;
       case 'serve':
         if (this.training) { if (this.time >= this.feedAt) this.feed(); }
-        else this.holdBall();
+        else { this.holdBall(); if (this.time - this.tossWanted < 2.5 && this.canToss(this.server)) this.toss(this.server); }
         break;
       case 'toss': case 'rally': case 'point-over': case 'match-over':
         this.stepFlight();
@@ -171,7 +173,7 @@ export class Match {
   // ---------------------------------------------------------------- serving
 
   private beginServe(second = false) {
-    this.setPhase('serve');
+    this.setPhase('serve'); this.tossWanted = -1e9;
     this.secondServe = second;
     this.rally = 0; this.bounces = 0; this.lastHitter = null; this.serveShot = false; this.touchedCord = false;
     this.ai.length = 0;
@@ -198,6 +200,8 @@ export class Match {
       });
     }
   }
+
+  private canToss(p: Player) { return this.time - this.phaseAt >= 0.5 && Math.hypot(p.vx, p.vz) <= 1.5; }
 
   private servePos(p: Player) {
     const d = this.score.deuceCourt ? 1 : -1;
@@ -311,12 +315,15 @@ export class Match {
     if (!p || this.phase === 'match-over') return;
     const now = this.time;
     const at = now - clamp(input.age, 0, 0.16);
+    // A phone that has not yet heard the serve is over.
+    if (input.type === Swing.SERVE && this.phase === 'rally') input = { ...input, type: Swing.FOREHAND, aimed: true };
     const serving = !this.training && p === this.server && (this.phase === 'serve' || this.phase === 'toss');
     if (p.swing && now < p.swing.end && (p.swing.hit !== false || now < p.swing.contact + 0.12)) return;
 
     if (serving) {
       if (this.phase === 'serve') {
-        if (now - this.phaseAt < 0.5 || Math.hypot(p.vx, p.vz) > 1.5) return;
+        // Raised before reaching the line: the toss follows as soon as the server is in place.
+        if (!this.canToss(p)) { if (input.type === Swing.TOSS) this.tossWanted = now; return; }
         this.toss(p);
         // A full swing without a toss gesture still serves: automatic toss, capped at "good".
         if (input.type !== Swing.TOSS) this.startSwing(p, 'serve', input, now + SERVE_IDEAL, 0.1, 'good');
@@ -325,8 +332,8 @@ export class Match {
       if (input.type === Swing.TOSS) return;
       const error = at - (this.phaseAt + SERVE_IDEAL);
       this.events.push({ type: 'swing', player: index, swing: Swing.SERVE });
-      if (error < -0.72) { this.startSwing(p, 'serve', input, now + 0.08, error, null); return; }
-      this.startSwing(p, 'serve', input, Math.max(at + 0.05, error < 0 ? at - error * 0.6 : 0), error, this.grade(error));
+      // Tossing and swinging in one motion is natural with a phone: the racket then waits for the ball to come down.
+      this.startSwing(p, 'serve', input, Math.max(at + 0.05, error < -0.6 ? at - error : error < 0 ? at - error * 0.6 : 0), error, this.grade(error));
       return;
     }
     if (input.type === Swing.TOSS) return;
@@ -415,7 +422,9 @@ export class Match {
     if (dz > 0.8) { b.z = p.z + p.side * 0.8; b.y = clamp(b.y, 0.35, 2.6); }
     // A late serve is weaker, never impossible: the ball is met at full stretch of a lower arm.
     if (serving) b.y = Math.max(b.y, 1.9);
-    const w = this.warp; w.x += from.x - b.x; w.y += from.y - b.y; w.z += from.z - b.z;
+    // A long glide back looks odd; past this distance the impact itself hides the difference.
+    const w = this.warp, gap = Math.hypot(from.x - b.x, from.y - b.y, from.z - b.z), part = Math.min(1, MAX_WARP / (gap || 1));
+    w.x = (from.x - b.x) * part; w.y = (from.y - b.y) * part; w.z = (from.z - b.z) * part;
     copyBall(b, this.prevBall);
     s.hit = true; s.cx = b.x; s.cy = b.y; s.cz = b.z;
     if (serving) this.launchServe(p, s); else this.launchShot(p, s, dx / reach);

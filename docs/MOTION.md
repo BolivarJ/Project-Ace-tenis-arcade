@@ -7,7 +7,7 @@ Pipeline in `src/motion/`: `sensors` > `normalize` > `fusion` > `detector`. Live
 3. **Fuse.** A complementary filter integrates the gyroscope and corrects tilt with gravity.
 4. **Detect.** Features come from the racket tip's motion in the world frame, so phone roll, screen rotation and compass heading do not change the result.
 
-Shots are classified mainly by rotation axis: around the vertical for forehand and backhand (mirrored for left-handers), around a horizontal axis for lob (up) and smash (down). A serve is a raise to toss, then a swing. The event fires on the first sample after peak angular speed.
+Shots are classified mainly by rotation axis: around the vertical for forehand and backhand (mirrored for left-handers), around a horizontal axis for lob (up) and smash (down). A serve is a toss, then a swing. The toss is the phone tilting up 25 degrees from its lowest point, or the whole hand being lifted, or a tap on the screen. The game tells the phone when a serve starts, when the ball is in the air, and when the rally begins. The event fires on the first sample after peak angular speed.
 
 ## Tuning with a real phone
 

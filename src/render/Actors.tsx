@@ -93,6 +93,8 @@ export function BallAndEffects({ surface }: { surface: keyof typeof THEMES }) {
     blob.current!.position.set(ballPos.x, 0.015, ballPos.z);
     const sh = 0.13 + ballPos.y * 0.03; blob.current!.scale.set(sh, sh, sh); (blob.current!.material as THREE.MeshBasicMaterial).opacity = Math.max(0.12, 0.42 - ballPos.y * 0.045);
     pool.glow *= Math.exp(-dt * 1.1);
+    // The trail starts again at each strike, so it never draws the ball's way back to the racket.
+    if (session.fx.some((e) => e.type === 'hit')) for (const v of pool.path) v.copy(ballPos);
     if (dt) { pool.path.unshift(pool.path.pop()!.copy(ballPos)); }
     const fast = Math.min(1, Math.max(0, (sp - 7) / 16));
     for (let i = 0; i < TRAIL; i++) { const r = m.ballVisible ? 0.085 * (1 - i / TRAIL) * fast * (1 + pool.glow * 0.7) : 0; mat.compose(pool.path[i]!, q, s.set(r, r, r)); pool.trail.setMatrixAt(i, mat); }

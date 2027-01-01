@@ -19,8 +19,8 @@ export type Signal =
   | { k: 'answer'; gen: string; sdp: string }
   | { k: 'ice'; gen: string; c: { candidate?: string; sdpMid?: string | null; sdpMLineIndex?: number | null; usernameFragment?: string | null } };
 
-/** What the phone needs to know about the match. serve=true switches its recogniser to serve mode. */
-export interface PhoneGameState { screen: 'lobby' | 'play' | 'paused' | 'over'; serve: boolean; score: string; won?: boolean }
+/** What the phone needs to know about the match. serve = this phone is serving and has not hit yet; tossed = the ball is in the air. */
+export interface PhoneGameState { screen: 'lobby' | 'play' | 'paused' | 'over'; serve: boolean; tossed?: boolean; score: string; won?: boolean }
 
 export type ClientMsg =
   | { t: 'signal'; to?: number; data: Signal }
