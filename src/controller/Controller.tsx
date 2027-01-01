@@ -185,7 +185,6 @@ export function Controller() {
               : game.score}
           </p>
           {game.screen === 'lobby' && !bad && <button className={`go${me?.ready ? ' off' : ''}`} onClick={() => l?.ready(!me?.ready)}>{me?.ready ? t('Not ready yet', 'Todavía no') : t('Ready', 'Listo')}</button>}
-          {game.screen === 'lobby' && !bad && l?.transport === 'relay' && (l.stats.rtt ?? 0) > 50 && <button className="alt slow-link" onClick={() => setMenu(true)}>{t('Slow connection. Improve it', 'Conexión lenta. Mejorarla')}</button>}
           {!touch && <div className="meter" aria-hidden><i ref={needle} /></div>}
         </section>
       )}

@@ -23,7 +23,7 @@ function GameLoop() {
   useFrame((_, dt) => {
     session.frame(dt);
     const m = session.match, a = session.running ? m.alpha : 1;
-    ballPos.set(lerp(m.prevBall.x, m.ball.x, a), lerp(m.prevBall.y, m.ball.y, a), lerp(m.prevBall.z, m.ball.z, a));
+    ballPos.set(lerp(m.prevBall.x, m.ball.x, a) + m.warp.x, lerp(m.prevBall.y, m.ball.y, a) + m.warp.y, lerp(m.prevBall.z, m.ball.z, a) + m.warp.z);
   }, -2);
   return null;
 }

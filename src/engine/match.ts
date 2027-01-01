@@ -16,6 +16,7 @@ export interface SwingInput {
   /** `direction` is a deliberate choice (keys, CPU), so the gesture's own pull is not added. */ aimed?: boolean;
 }
 export interface ActiveSwing {
+  /** Seconds the contact was delayed by transport: the ball is struck where it was that long ago. */ rewind: number;
   stroke: Stroke; type: SwingType; start: number; contact: number; end: number;
   power: number; direction: number; aimed: boolean; error: number; quality: Quality | null;
   /** null until contact; false = whiff */ hit: boolean | null;
@@ -23,11 +24,15 @@ export interface ActiveSwing {
 }
 export interface Plan { t: number; x: number; y: number; z: number; standX: number; standZ: number; stroke: Stroke }
 export interface PlayerConfig { name: string; team: Team; hand: Hand; stats: Stats; cpu: null | Difficulty }
-export interface Difficulty { timing: number; miss: number; power: number; aim: number; react: number }
+export interface Difficulty {
+  /** s, standard deviation */ timing: number; /** chance of not swinging */ miss: number; power: number;
+  /** How wide it dares to aim, and how consistently it picks the open side. */ aim: number; steady: number;
+  /** s before it starts running */ react: number; /** running speed multiplier */ speed: number;
+}
 export const DIFFICULTY: Record<'easy' | 'medium' | 'hard', Difficulty> = {
-  easy: { timing: 0.13, miss: 0.1, power: 0.35, aim: 0.35, react: 0.34 },
-  medium: { timing: 0.1, miss: 0.06, power: 0.55, aim: 0.65, react: 0.24 },
-  hard: { timing: 0.07, miss: 0.03, power: 0.8, aim: 0.95, react: 0.17 },
+  easy: { timing: 0.1, miss: 0.06, power: 0.45, aim: 0.6, steady: 0.15, react: 0.24, speed: 1 },
+  medium: { timing: 0.065, miss: 0.03, power: 0.7, aim: 0.85, steady: 0.4, react: 0.14, speed: 1.09 },
+  hard: { timing: 0.055, miss: 0.015, power: 0.85, aim: 0.95, steady: 0.45, react: 0.11, speed: 1.12 },
 };
 
 export interface Player extends PlayerConfig {
@@ -56,6 +61,9 @@ export interface MatchOptions {
 }
 export interface TrainingStats { hits: number; streak: number; best: number; points: number; perfect: number }
 
+/** Shortest time from a swing arriving to contact: enough for the racket to be seen moving. */
+const MIN_WINDUP = 0.025;
+const WARP_FADE = Math.exp(-1 / 120 / 0.04);
 const HISTORY = 36; // 300 ms at 120 Hz
 const TOSS_V = 5.5;
 const TOSS_Y = 1.55;
@@ -89,6 +97,8 @@ export class Match {
   private acc = 0;
   private history: Ball[] = Array.from({ length: HISTORY }, makeBall);
   private head = 0;
+  /** Visual offset that fades after a rewound contact, so the ball glides to the racket instead of jumping. Never used by the rules. */
+  readonly warp = { x: 0, y: 0, z: 0 };
   private serveShot = false;
   private touchedCord = false;
   private rng: number;
@@ -132,6 +142,7 @@ export class Match {
     this.time += STEP;
     const since = this.time - this.phaseAt;
     copyBall(this.ball, this.prevBall);
+    const w = this.warp; w.x *= WARP_FADE; w.y *= WARP_FADE; w.z *= WARP_FADE;
     switch (this.phase) {
       case 'intro':
         if (since > 2.4) this.beginServe();
@@ -315,7 +326,7 @@ export class Match {
       const error = at - (this.phaseAt + SERVE_IDEAL);
       this.events.push({ type: 'swing', player: index, swing: Swing.SERVE });
       if (error < -0.72) { this.startSwing(p, 'serve', input, now + 0.08, error, null); return; }
-      this.startSwing(p, 'serve', input, Math.max(now + 0.05, error < 0 ? now - error * 0.6 : 0), error, this.grade(error));
+      this.startSwing(p, 'serve', input, Math.max(at + 0.05, error < 0 ? at - error * 0.6 : 0), error, this.grade(error));
       return;
     }
     if (input.type === Swing.TOSS) return;
@@ -334,8 +345,8 @@ export class Match {
     const lateral = (ideal.x - p.x) * p.side * (p.hand === 'left' ? -1 : 1);
     const stroke: Stroke = ideal.y > 1.85 ? 'overhead' : lateral > 0.3 ? 'forehand' : lateral < -0.3 ? 'backhand' : input.type === Swing.BACKHAND ? 'backhand' : 'forehand';
     // Early swings meet the ball slightly in front; late ones connect immediately.
-    const contact = Math.max(now + 0.045, error < 0 ? ideal.t - Math.min(0.1, -error * 0.5) : 0);
-    this.startSwing(p, stroke, input, contact, error, this.grade(error));
+    const meant = Math.max(at + 0.045, error < 0 ? ideal.t - Math.min(0.1, -error * 0.5) : 0);
+    this.startSwing(p, stroke, input, meant, error, this.grade(error));
   }
 
   private grade(e: number): Quality {
@@ -343,8 +354,11 @@ export class Match {
     return a <= WINDOW.perfect ? 'perfect' : a <= WINDOW.good ? 'good' : e < 0 ? 'early' : 'late';
   }
 
-  private startSwing(p: Player, stroke: Stroke, i: SwingInput, contact: number, error: number, quality: Quality | null) {
+  /** `meant` is when the player's own swing would meet the ball. If that is already past, contact is now and the ball is rewound. */
+  private startSwing(p: Player, stroke: Stroke, i: SwingInput, meant: number, error: number, quality: Quality | null) {
+    const contact = Math.max(this.time + MIN_WINDUP, meant);
     p.swing = {
+      rewind: quality ? contact - meant : 0,
       stroke, type: i.type, start: this.time, contact, end: contact + (quality ? 0.42 : 0.3),
       power: clamp(i.power, 0, 1), direction: clamp(i.direction, -1, 1), aimed: !!i.aimed, error, quality, hit: null,
       cx: p.x + p.side * 0.7, cy: 1, cz: p.z - p.side * 0.5,
@@ -388,6 +402,8 @@ export class Match {
     const serving = s.stroke === 'serve';
     if (serving ? this.phase !== 'toss' : this.phase !== 'rally' || this.lastHitter === null || this.players[this.lastHitter]!.team === p.team) return;
     if (!serving && this.serveShot && this.bounces === 0) return;
+    const from = { x: b.x, y: b.y, z: b.z };
+    if (s.rewind > STEP) this.rewind(s.rewind);
     const dx = Math.abs(b.x - p.x), dz = (b.z - p.z) * p.side;
     const reach = 1.55 * p.stats.reach;
     // The timing window already bounds lateness, so depth is lenient; what must be earned is getting to the ball sideways.
@@ -399,8 +415,15 @@ export class Match {
     if (dz > 0.8) { b.z = p.z + p.side * 0.8; b.y = clamp(b.y, 0.35, 2.6); }
     // A late serve is weaker, never impossible: the ball is met at full stretch of a lower arm.
     if (serving) b.y = Math.max(b.y, 1.9);
+    const w = this.warp; w.x += from.x - b.x; w.y += from.y - b.y; w.z += from.z - b.z;
+    copyBall(b, this.prevBall);
     s.hit = true; s.cx = b.x; s.cy = b.y; s.cz = b.z;
     if (serving) this.launchServe(p, s); else this.launchShot(p, s, dx / reach);
+  }
+
+  private rewind(seconds: number) {
+    const b = this.ball, k = Math.min(HISTORY - 1, Math.round(seconds / STEP) + 1);
+    copyBall(this.history[(this.head - k + HISTORY) % HISTORY]!, b);
   }
 
   // ---------------------------------------------------------------- shots
@@ -492,7 +515,7 @@ export class Match {
       const offset = overhead ? 0.2 : 0.78;
       const standX = q.x - p.side * hand * (fh ? offset : -offset);
       const standZ = q.z + p.side * 0.5;
-      const need = Math.max(0, Math.hypot(standX - p.x, standZ - p.z) - 0.35) / (6.4 * p.stats.speed) + 0.12 + (keepReaction ? 0 : react);
+      const need = Math.max(0, Math.hypot(standX - p.x, standZ - p.z) - 0.35) / (topSpeed(p)) + 0.12 + (keepReaction ? 0 : react);
       const short = Math.max(0, need - q.t);
       const cost = short * 14 + Math.abs(q.y - (overhead ? 2.35 : 1.0)) * 0.8 + (overhead ? 0.25 : 0) + (total === 0 ? 0.7 : 0) +
         Math.max(0, Math.abs(q.z) - 14.5) * 0.35 + Math.max(0, 8 - Math.abs(q.z)) * 0.06;
@@ -516,7 +539,7 @@ export class Match {
       who: index, at: plan.t + clamp(this.gauss() * d.timing, -0.3, 0.3),
       input: {
         type: lob ? Swing.LOB : plan.stroke === 'overhead' ? Swing.SMASH : plan.stroke === 'forehand' ? Swing.FOREHAND : Swing.BACKHAND,
-        power: clamp(d.power + this.gauss() * 0.14, 0.1, 1), direction: clamp(away * d.aim * this.rand() * 1.1 + this.gauss() * 0.15, -1, 1), aimed: true, age: 0,
+        power: clamp(d.power + this.gauss() * 0.14, 0.1, 1), direction: clamp(away * d.aim * lerp(d.steady, 1, this.rand()) + this.gauss() * 0.12, -1, 1), aimed: true, age: 0,
       },
     });
   }
@@ -542,7 +565,7 @@ export class Match {
     } else if (this.phase === 'rally' && this.serveShot) { tx = p.x; tz = p.z; }
     else if (this.phase === 'point-over' || this.phase === 'match-over') { tx = p.x; tz = p.z; }
 
-    const max = 6.4 * p.stats.speed;
+    const max = topSpeed(p);
     let wx: number, wz: number;
     if (p.manual && this.phase === 'rally') {
       wx = p.manual.x * p.side * max; wz = p.manual.z * p.side * max;
@@ -560,5 +583,6 @@ export class Match {
   }
 }
 
+const topSpeed = (p: Player) => 6.4 * p.stats.speed * (p.cpu?.speed ?? 1);
 const strokeOf = (t: SwingType): Stroke =>
   t === Swing.BACKHAND ? 'backhand' : t === Swing.SMASH || t === Swing.SERVE ? 'overhead' : 'forehand';
