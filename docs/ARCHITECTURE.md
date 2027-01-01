@@ -29,6 +29,8 @@ Runtime dependencies: React, three, React Three Fiber, zustand, GSAP, qrcode and
 
 The phone reports how long ago the swing peaked. The host adds half the fastest recent round trip and judges timing at that past moment, capped at 160 ms, so a slow link does not turn a good swing into a late one. A slightly early swing waits for the ball; a late one connects at once.
 
+On slow links the match also runs in very short slow motion (at most 130 ms) when the ball reaches a phone player whose swing has not arrived, so the ball is struck where the player saw it. Swings are judged against what was on screen when they were made. See `src/game/latency.ts`.
+
 Timing windows (`WINDOW` in `src/engine/match.ts`): perfect within 65 ms, good within 150 ms, otherwise up to 340 ms early or 270 ms late. The serve window is more generous.
 
 ## Losing and recovering connections

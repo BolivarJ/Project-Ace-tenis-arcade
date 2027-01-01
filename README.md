@@ -45,7 +45,7 @@ Open the printed address on the computer, choose *Multiplayer*, create a room, a
 
 ### If the phone says "Via server"
 
-Swings are then crossing the internet instead of your Wi-Fi, and the delay shows. Put both devices on the same Wi-Fi, mark that network as *private* in Windows if it is your home network, and use *Options > Try a direct link* on the phone.
+Swings are then crossing the internet instead of your home network. The game makes up for the delay, and everything still works. For a faster link, connect both devices to the same router and use *Options > Try a direct link* on the phone.
 
 ### How to swing
 

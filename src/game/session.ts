@@ -6,6 +6,7 @@ import type { SurfaceId } from '../engine/constants.ts';
 import { DIFFICULTY, Match, type GameEvent, type PlayerConfig } from '../engine/match.ts';
 import { FORMATS } from '../engine/score.ts';
 import { HostLink } from '../net/host-link.ts';
+import { LagHold, SeenClock } from './latency.ts';
 import { EMPTY_HUD, tr, useApp, usePrefs, type Callout, type PlayerStats } from './store.ts';
 
 export type Mode = 'demo' | 'cpu' | 'versus' | 'training';
@@ -35,6 +36,8 @@ class Session {
   traces: SwingTrace[] = [];
   private pendingTrace: { tr: SwingTrace; at: number } | null = null;
   private stats: PlayerStats[] = [blank(), blank()];
+  private hold = new LagHold();
+  private seen = new SeenClock();
   private keys = new Set<string>();
   private calloutId = 0;
   private resumeTimer: ReturnType<typeof setInterval> | undefined;
@@ -73,6 +76,7 @@ class Session {
       seed: (Math.random() * 2 ** 32) >>> 0, training: config.mode === 'training', firstServer: config.mode === 'demo' || Math.random() < 0.5 ? 0 : 1,
     });
     this.stats = [blank(), blank()];
+    this.seen.clear(); this.hold = new LagHold();
     this.fx.length = 0; this.traces.length = 0; this.slow = 1;
     useApp.getState().set({ paused: null, countdown: 0, callouts: [], result: null, hud: EMPTY_HUD, matchId: useApp.getState().matchId + 1 });
     sound.crowd(config.mode !== 'demo');
@@ -116,7 +120,9 @@ class Session {
     if (this.running) {
       const target = this.match.phase === 'match-over' && this.config.mode !== 'demo' && this.match.time - this.match.phaseAt < 1.1 ? 0.35 : 1;
       this.slow += (target - this.slow) * Math.min(1, dt * 8);
-      this.match.update(dt * this.slow);
+      const delays = this.config.sources.map((s, i) => (s === 'phone' ? (this.link?.seats.get(i)?.stats.best ?? 0) / 2000 : 0));
+      this.match.update(dt * this.slow * this.hold.scale(this.match, delays, dt));
+      this.seen.mark(performance.now(), this.match.time);
     }
     for (const e of this.match.drain()) this.handle(e);
     this.excitement *= Math.exp(-dt * 0.55);
@@ -263,7 +269,7 @@ class Session {
     link.onSwing = (slot, a) => {
       if (this.config.sources[slot] !== 'phone' || !this.running) return;
       const t = performance.now();
-      this.match.swing(slot, { type: a.msg.type, power: a.msg.power, direction: a.msg.direction, age: a.ageMs / 1000 });
+      this.match.swing(slot, { type: a.msg.type, power: a.msg.power, direction: a.msg.direction, age: this.seen.age(t, a.ageMs) });
       const trace: SwingTrace = { slot, via: a.via, ageMs: a.msg.ageMs, rtt: link.seats.get(slot)?.stats.rtt ?? null, toSimMs: t - a.at, toFrameMs: null, type: a.msg.type, power: a.msg.power };
       this.traces.push(trace); if (this.traces.length > 40) this.traces.shift();
       this.pendingTrace = { tr: trace, at: a.at };

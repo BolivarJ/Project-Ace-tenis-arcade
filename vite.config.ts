@@ -7,11 +7,13 @@ import { defineConfig } from 'vitest/config';
 const lan = () =>
   Object.values(networkInterfaces()).flat().find((i) => i && i.family === 'IPv4' && !i.internal && !i.address.startsWith('169.254'))?.address ?? '';
 
+const build = Date.now().toString(36);
+
 export default defineConfig(({ command }) => ({
   // Relative base: the same build works on a GitHub Pages sub-path and on a Worker root.
   base: './',
-  plugins: [react()],
-  define: { __LAN_IP__: JSON.stringify(command === 'serve' ? lan() : '') },
+  plugins: [react(), { name: 'version', generateBundle() { this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ build }) }); } }],
+  define: { __BUILD__: JSON.stringify(command === 'build' ? build : ''), __LAN_IP__: JSON.stringify(command === 'serve' ? lan() : '') },
   server: {
     host: true,
     proxy: { '/api': { target: 'http://127.0.0.1:8787', ws: true } },

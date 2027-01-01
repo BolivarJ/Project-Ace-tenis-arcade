@@ -8,6 +8,7 @@ export interface Env {
   ASSETS: Fetcher;
   CREATE_LIMIT?: RateLimit;
   ALLOWED_ORIGINS: string;
+  SITE_URL?: string;
   /** Optional overrides, used by the tests. */ SEAT_GRACE_MS?: string;
   HOST_GRACE_MS?: string;
 }
@@ -26,7 +27,11 @@ function allowedOrigin(req: Request, env: Env): string | null {
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
-    if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
+    if (!url.pathname.startsWith('/api/')) {
+      // One public address: the Worker's own pages lead to the site, when there is one.
+      if (env.SITE_URL && url.hostname.endsWith('.workers.dev')) return Response.redirect(new URL(url.pathname.slice(1) + url.search, env.SITE_URL).href, 302);
+      return env.ASSETS.fetch(req);
+    }
 
     const origin = allowedOrigin(req, env);
     if (!origin) return new Response('Origin not allowed', { status: 403 });
