@@ -17,8 +17,8 @@ export async function server(port) {
 export const launch = (engine = 'chromium') => engine === 'webkit' ? webkit.launch()
   : chromium.launch({ args: ['--mute-audio', '--ignore-gpu-blocklist', ...(process.platform === 'win32' ? ['--use-angle=d3d11'] : []), '--disable-features=WebRtcHideLocalIpsWithMdns'] });
 
-export async function openHost(browser, url, errors = []) {
-  const page = await (await browser.newContext({ viewport: { width: 1280, height: 720 }, locale: 'en-US' })).newPage();
+export async function openHost(browser, url, errors = [], viewport = { width: 1280, height: 720 }) {
+  const page = await (await browser.newContext({ viewport, locale: 'en-US' })).newPage();
   page.setDefaultTimeout(10000);
   page.on('pageerror', (e) => errors.push('host: ' + e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push('host console: ' + m.text()));

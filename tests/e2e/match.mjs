@@ -4,8 +4,10 @@ const srv = await server(8791), b = await launch(), errors = [];
 // RELAY=1 forces both phones through the server, as on networks without a direct path.
 const want = process.env.RELAY ? 'relay' : 'p2p';
 try {
-  const host = await openHost(b, srv.url, errors);
-  await host.evaluate(() => localStorage.setItem('ace:prefs', JSON.stringify({ version: 1, state: { format: 'quick', lang: 'en', chars: ['mara', 'kofi'] } })));
+  // CI has no GPU: at a few frames per second the bot below swings late, so draw less there. Screens covers rendering.
+  const light = !!process.env.CI;
+  const host = await openHost(b, srv.url, errors, light ? { width: 640, height: 360 } : undefined);
+  await host.evaluate((quality) => localStorage.setItem('ace:prefs', JSON.stringify({ version: 1, state: { quality, format: 'quick', lang: 'en', chars: ['mara', 'kofi'] } })), light ? 'low' : 'auto');
   await host.reload();
   const code = await createRoom(host);
   const phones = [];
@@ -31,7 +33,7 @@ try {
     setInterval(() => {
       const m = window.ace.match; if (window.ace.config.mode !== 'versus') return;
       if (m.phase === 'serve' && m.time - m.phaseAt > 0.9 && served !== m.phaseAt) { served = m.phaseAt; window.__log.swings++; void window.phoneSwing(m.server.index, 'serve'); }
-      if (m.phase === 'rally') for (const p of m.players) if (p.plan && !done.has(p.plan) && p.plan.t - m.time < lead + 0.03) { done.add(p.plan); if (window.__log.hits[p.index] >= 2 && Math.random() < (p.index ? 0.65 : 0.1)) continue; /* once both have proved they can hit, let balls go so points end */ window.__log.swings++; void window.phoneSwing(p.index, p.plan.stroke === 'overhead' ? 'smash' : p.plan.stroke); }
+      if (m.phase === 'rally') for (const p of m.players) if (p.plan && !done.has(p.plan) && p.plan.t - m.time < lead + 0.03) { done.add(p.plan); if (Math.min(...window.__log.hits) >= 2 && Math.random() < (p.index ? 0.65 : 0.1)) continue; /* once both have proved they can hit, let balls go so points end */ window.__log.swings++; void window.phoneSwing(p.index, p.plan.stroke === 'overhead' ? 'smash' : p.plan.stroke); }
     }, 4);
   }, (takes.forehand.peakAt - 1000) / 1000);
 
@@ -43,7 +45,7 @@ try {
   check(r.phase === 'match-over' && r.winner !== null, `full match finished in ${Math.round((Date.now() - t0) / 1000)} s (${r.phase}, hits ${r.log.hits.join('-')}, swings ${r.log.swings})`);
   const rally = await host.evaluate(() => window.__rally);
   check(rally.length > 2 && rally.every((x) => x < 5), `after the serve, phones recognise real strokes again (${rally.join()})`);
-  check(r.log.hits[0] > 1 && r.log.hits[1] > 1, 'each phone hit with its own player');
+  check(r.log.hits[0] > 1 && r.log.hits[1] > 1, `each phone hit with its own player (${r.log.hits.join('-')}, misses ${JSON.stringify(r.log.whiffs)})`);
   const avg = (k) => (r.traces.reduce((a, x) => a + (x[k] ?? 0), 0) / r.traces.length).toFixed(1);
   console.log(`  measured on this machine (loopback, not Wi-Fi): peak-to-send ${avg('ageMs')} ms, RTT ${avg('rtt')} ms, receive-to-simulation ${avg('toSimMs')} ms, receive-to-frame ${avg('toFrameMs')} ms`);
   await host.getByRole('button', { name: 'Rematch' }).waitFor({ timeout: 9000 });
