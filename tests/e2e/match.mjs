@@ -36,10 +36,11 @@ try {
   }, (takes.forehand.peakAt - 1000) / 1000);
 
   const t0 = Date.now();
-  while (Date.now() - t0 < 75000 && !(await host.evaluate(() => window.ace.match.phase === 'match-over'))) await sleep(400);
+  // Points end at random and CI renders in software, so allow far longer than the usual minute.
+  while (Date.now() - t0 < 150000 && !(await host.evaluate(() => window.ace.match.phase === 'match-over'))) await sleep(400);
   const r = await host.evaluate(() => ({ phase: window.ace.match.phase, winner: window.ace.match.score.winner, log: window.__log, traces: window.ace.traces, loss: [0, 1].map((i) => { const s = window.ace.link.seats.get(i).stats; return { received: s.received, lost: s.lost, rtt: s.rtt, jitter: s.jitter }; }) }));
   console.log('  ' + JSON.stringify(r.log), JSON.stringify(r.loss));
-  check(r.phase === 'match-over' && r.winner !== null, `full match finished in ${Math.round((Date.now() - t0) / 1000)} s`);
+  check(r.phase === 'match-over' && r.winner !== null, `full match finished in ${Math.round((Date.now() - t0) / 1000)} s (${r.phase}, hits ${r.log.hits.join('-')}, swings ${r.log.swings})`);
   const rally = await host.evaluate(() => window.__rally);
   check(rally.length > 2 && rally.every((x) => x < 5), `after the serve, phones recognise real strokes again (${rally.join()})`);
   check(r.log.hits[0] > 1 && r.log.hits[1] > 1, 'each phone hit with its own player');

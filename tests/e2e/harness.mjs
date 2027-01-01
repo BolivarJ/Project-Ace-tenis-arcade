@@ -5,7 +5,7 @@ import { chromium, devices, webkit } from 'playwright';
 import { simulate } from '../../src/motion/simulator.ts';
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-export const check = (ok, what) => { if (!ok) throw new Error('FAILED: ' + what); console.log('  ok  ' + what); };
+export const check = (ok, what) => { if (!ok) { if (process.env.GITHUB_ACTIONS) console.log('::error::FAILED: ' + what); throw new Error('FAILED: ' + what); } console.log('  ok  ' + what); };
 
 export async function server(port) {
   if (process.env.E2E_URL) return { url: process.env.E2E_URL.replace(/\/?$/, '/'), stop() {} };
