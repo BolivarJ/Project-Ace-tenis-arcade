@@ -56,7 +56,7 @@ Swings are then crossing the internet instead of your home network. The game mak
 | Forehand | Swing across your body from your racket side |
 | Backhand | Swing across your body from the other side |
 | Lob | Scoop upwards |
-| Smash | Swing down from above your shoulder |
+| Smash | Swing down from above your shoulder. When a lob drops, "Smash it!" appears: hit it in the air, or let it bounce |
 | Serve | Raise the phone (or tap its screen) to toss, then swing |
 
 Faster swings hit harder, and timing affects quality and direction. If motion sensors are unavailable, the phone offers swipes instead.

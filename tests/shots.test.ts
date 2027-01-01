@@ -4,12 +4,12 @@ import { CHARACTERS } from '../src/engine/characters.ts';
 import { DIFFICULTY, Match } from '../src/engine/match.ts';
 import { FORMATS } from '../src/engine/score.ts';
 
-/** Player 0 answers the computer with the same gesture every time, well timed, as a phone does. */
+/** Player 0 answers a computer that only serves with the same gesture every time, well timed, as a phone does. */
 function answer(type: SwingType, direction: number, hand: 'left' | 'right' = 'right') {
   const land: number[] = [], speed: number[] = []; let inside = 0, apex = 0;
   for (let seed = 1; seed <= 60; seed++) {
     const stats = CHARACTERS[0]!.stats;
-    const m = new Match({ players: [{ name: 'a', team: 0, hand, stats, cpu: null }, { name: 'b', team: 1, hand: 'right', stats, cpu: DIFFICULTY.hard }], format: FORMATS.quick, surface: 'hard', seed, firstServer: 1 });
+    const m = new Match({ players: [{ name: 'a', team: 0, hand, stats, cpu: null }, { name: 'b', team: 1, hand: 'right', stats, cpu: { ...DIFFICULTY.hard, miss: 1 } }], format: FORMATS.quick, surface: 'hard', seed, firstServer: 1 });
     let hit = false, top = 0;
     for (let i = 0; i < 120 * 12; i++) {
       m.update(1 / 120);

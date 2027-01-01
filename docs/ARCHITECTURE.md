@@ -31,6 +31,8 @@ The phone reports how long ago the swing peaked. The host adds half the fastest 
 
 The match never slows down or waits. When a well timed swing arrives late, the ball is struck where it was when the player swung (`rewind` in `match.ts`), and the picture glides to it over a few frames (`warp`, visual only). The rules, the speed and the opponent's reaction time are the same on every link.
 
+A lob that will land in is met in the air as an overhead (`smash` in the plan), aimed away from the opponent unless the player aims it. If the player lets it go, the character sprints back and the ball can be played after the bounce.
+
 Timing windows (`WINDOW` in `src/engine/match.ts`): perfect within 65 ms, good within 150 ms, otherwise up to 340 ms early or 270 ms late. The serve window is more generous.
 
 ## Losing and recovering connections

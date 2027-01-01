@@ -22,7 +22,7 @@ export interface ActiveSwing {
   /** null until contact; false = whiff */ hit: boolean | null;
   cx: number; cy: number; cz: number;
 }
-export interface Plan { t: number; x: number; y: number; z: number; standX: number; standZ: number; stroke: Stroke }
+export interface Plan { t: number; x: number; y: number; z: number; standX: number; standZ: number; stroke: Stroke; /** A lob to be hit before it bounces. */ smash?: boolean; /** Running back for a lob that was let go. */ chase?: boolean }
 export interface PlayerConfig { name: string; team: Team; hand: Hand; stats: Stats; cpu: null | Difficulty }
 export interface Difficulty {
   /** s, standard deviation */ timing: number; /** chance of not swinging */ miss: number; power: number;
@@ -48,6 +48,7 @@ export type GameEvent =
   | { type: 'bounce'; x: number; z: number; speed: number; inside: boolean }
   | { type: 'net'; x: number; cord: boolean }
   | { type: 'toss'; player: number }
+  /** A lob is dropping where this player can smash it. */ | { type: 'smash-chance'; player: number }
   | { type: 'fault'; second: boolean } | { type: 'let' }
   | { type: 'point'; team: Team; reason: PointReason; score: ScoreEvent; rally: number }
   | { type: 'target'; points: number; x: number; z: number }
@@ -75,6 +76,8 @@ export const SERVE_IDEAL = TOSS_V / 9.81 + Math.sqrt((2 * (TOSS_Y + TOSS_V ** 2 
 const ACROSS = 0.36;
 /** Timing windows in seconds: |error| below these is perfect / good / still a hit. */
 export const WINDOW = { perfect: 0.065, good: 0.15, early: 0.34, late: 0.27 } as const;
+/** Sprint back to a lob let go in the air, so waiting for the bounce stays a fair choice. */
+const CHASE = 1.8;
 const HOME_Z = COURT.halfLength + 0.5;
 
 export class Match {
@@ -165,7 +168,11 @@ export class Match {
       this.ai.splice(i--, 1);
       this.swing(a.who, a.input);
     }
-    for (const p of this.players) { this.movePlayer(p); this.stepSwing(p); }
+    for (const p of this.players) {
+      // The smash was let go: fall back and play the lob after its bounce.
+      if (this.phase === 'rally' && !p.cpu && !p.swing && p.plan?.smash && this.time > p.plan.t + WINDOW.late) this.replan(p.index, true, false);
+      this.movePlayer(p); this.stepSwing(p);
+    }
     if (this.phase === 'toss' && this.ball.y < 0.9 && this.ball.vy < 0) this.beginServe(this.secondServe); // missed toss: try again
     if (this.phase === 'point-over' && this.time - this.phaseAt > (this.training ? 0.9 : 2.6)) this.beginServe();
   }
@@ -421,7 +428,7 @@ export class Match {
     // A late ball is struck level with the body, not from metres behind it.
     if (dz > 0.8) { b.z = p.z + p.side * 0.8; b.y = clamp(b.y, 0.35, 2.6); }
     // A late serve is weaker, never impossible: the ball is met at full stretch of a lower arm.
-    if (serving) b.y = Math.max(b.y, 1.9);
+    if (serving || s.stroke === 'overhead') b.y = Math.max(b.y, 1.9);
     // A long glide back looks odd; past this distance the impact itself hides the difference.
     const w = this.warp, gap = Math.hypot(from.x - b.x, from.y - b.y, from.z - b.z), part = Math.min(1, MAX_WARP / (gap || 1));
     w.x = (from.x - b.x) * part; w.y = (from.y - b.y) * part; w.z = (from.z - b.z) * part;
@@ -460,7 +467,10 @@ export class Match {
     // Meeting a forehand early pulls it across the body; late pushes it down the line. Mirrored for backhands.
     const timing = e * hand * (s.stroke === 'backhand' ? -1 : 1);
     const across = s.aimed ? 0 : s.type === Swing.FOREHAND ? -hand : s.type === Swing.BACKHAND ? hand : 0;
-    const aim = clamp(timing * (across ? 0.45 : 0.55) + s.direction * 0.75 + across * ACROSS, -1, 1);
+    // A real smash goes away from the opponent unless the player aims it.
+    const foe = this.players.find((o) => o.team !== p.team)!;
+    const open = s.type === Swing.SMASH && s.stroke === 'overhead' && !s.aimed ? (foe.x * p.side > 0 ? -1 : 1) * 0.6 : 0;
+    const aim = clamp(timing * (across ? 0.45 : 0.55) + s.direction * 0.75 + across * ACROSS + open, -1, 1);
     const off = q === 'perfect' ? 0 : q === 'good' ? 0.35 : 1;
     const expected = s.stroke === 'forehand' ? Swing.FOREHAND : Swing.BACKHAND;
     const mismatch = (s.type === Swing.FOREHAND || s.type === Swing.BACKHAND) && s.stroke !== 'overhead' && s.type !== expected;
@@ -506,36 +516,40 @@ export class Match {
   // ---------------------------------------------------------------- positioning
 
   /** Picks where and when to meet the ball, and schedules the CPU's swing. */
-  private replan(index: number, keepReaction = false) {
+  private replan(index: number, keepReaction = false, attack = true) {
     const p = this.players[index];
     if (!p || (this.training && index === 1)) return;
     const path = predict(this.ball, SURFACES[this.opts.surface], 4);
     const hand = p.hand === 'left' ? -1 : 1;
     const react = p.cpu ? p.cpu.react : 0.08;
     let best: Plan | null = null, bestCost = Infinity;
+    const smashable = attack && !this.willBeOut(path);
     const consider = (q: PathPoint) => {
       const total = this.bounces + q.bounces;
       if (total >= 2 || q.z * p.side < 0.8 || q.y < 0.3 || q.y > 2.75) return;
       if (this.serveShot && total === 0) return;
       const overhead = q.y > 1.85;
+      if (!attack && (total === 0 || q.t < 0.5)) return; // time to step back and swing again
+      // Only a lob drops this steeply; taking it in the air beats waiting for the bounce.
+      const lobbed = overhead && total === 0 && smashable && q.vy < -3;
       // Keep the ball on the forehand side unless that means running around it.
       const rel = (q.x - p.x) * p.side * hand;
       const fh = rel > -0.45;
       const offset = overhead ? 0.2 : 0.78;
       const standX = q.x - p.side * hand * (fh ? offset : -offset);
-      const standZ = q.z + p.side * 0.5;
-      const need = Math.max(0, Math.hypot(standX - p.x, standZ - p.z) - 0.35) / (topSpeed(p)) + 0.12 + (keepReaction ? 0 : react);
+      const standZ = q.z + p.side * (lobbed ? 1 : 0.5);
+      const need = Math.max(0, Math.hypot(standX - p.x, standZ - p.z) - 0.35) / (topSpeed(p) * (attack ? 1 : CHASE)) + 0.12 + (keepReaction ? 0 : react);
       const short = Math.max(0, need - q.t);
-      const cost = short * 14 + Math.abs(q.y - (overhead ? 2.35 : 1.0)) * 0.8 + (overhead ? 0.25 : 0) + (total === 0 ? 0.7 : 0) +
+      const cost = short * 14 + Math.abs(q.y - (overhead ? 2.35 : 1.0)) * 0.8 + (overhead ? 0.25 : 0) + (total === 0 ? 0.7 : 0) - (lobbed ? 2 : 0) +
         Math.max(0, Math.abs(q.z) - 14.5) * 0.35 + Math.max(0, 8 - Math.abs(q.z)) * 0.06;
       if (cost < bestCost) {
         bestCost = cost;
-        best = { t: this.time + q.t, x: q.x, y: q.y, z: q.z, standX, standZ, stroke: overhead ? 'overhead' : fh ? 'forehand' : 'backhand' };
+        best = { t: this.time + q.t, x: q.x, y: q.y, z: q.z, standX, standZ, stroke: overhead ? 'overhead' : fh ? 'forehand' : 'backhand', smash: lobbed, chase: !attack };
       }
     };
     path.forEach(consider);
     p.plan = best; p.planAt = this.time + (keepReaction ? 0 : react);
-    if (!p.cpu) return;
+    if (!p.cpu) { if ((best as Plan | null)?.smash) this.events.push({ type: 'smash-chance', player: index }); return; }
     this.ai = this.ai.filter((a) => a.who !== index);
     const plan = best as Plan | null;
     if (!plan || this.rand() < p.cpu.miss) return;
@@ -574,7 +588,7 @@ export class Match {
     } else if (this.phase === 'rally' && this.serveShot) { tx = p.x; tz = p.z; }
     else if (this.phase === 'point-over' || this.phase === 'match-over') { tx = p.x; tz = p.z; }
 
-    const max = topSpeed(p);
+    const max = topSpeed(p) * (p.plan?.chase ? CHASE : 1);
     let wx: number, wz: number;
     if (p.manual && this.phase === 'rally') {
       wx = p.manual.x * p.side * max; wz = p.manual.z * p.side * max;

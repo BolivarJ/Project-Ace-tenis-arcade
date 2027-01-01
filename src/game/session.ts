@@ -164,6 +164,7 @@ class Session {
         break;
       case 'serve-ready': if (live) sound.tension(0); this.syncHud(); this.syncPhones(); break;
       case 'toss': this.syncPhones(); break;
+      case 'smash-chance': if (live && human(e.player)) this.callout(tr('Smash it!', '¡Remata!'), undefined, e.player); break;
       case 'target':
         sound.target(e.points);
         this.callout(`+${e.points}`, e.points >= 50 ? tr('Bullseye', 'En el centro') : undefined, 0);
