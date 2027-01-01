@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <script>/* Motion sensors need https. Local and private addresses are left alone for development. */ if (location.protocol === 'http:' && !isSecureContext && /\.[a-z]{2,}$/i.test(location.hostname) && !/\.(local|lan|internal)$/i.test(location.hostname)) location.replace('https:' + location.href.slice(5));</script>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <link rel="icon" href="../icon.svg" type="image/svg+xml" />
+    <title>Motion lab | Project Ace</title>
+  </head>
+  <body>
+    <header><h1>Motion lab</h1><p>Tune swing recognition with a real phone, a saved recording, or synthetic gestures.</p></header>
+    <main>
+      <section>
+        <h2>Source</h2>
+        <div class="row"><button id="live" class="go">Use this phone's sensors</button><button id="cal">Calibrate</button></div>
+        <p id="source" class="note" role="status">No source yet.</p>
+        <h3>Record</h3>
+        <div class="row"><input id="label" placeholder="Label, e.g. forehand-slow" aria-label="Recording label" /><button id="rec">Start recording</button></div>
+        <div class="row"><button id="import">Load file</button><input id="file" type="file" accept="application/json" hidden /></div>
+        <ul id="tapes"></ul>
+        <h3>Synthetic gestures</h3>
+        <p class="note">Computed, not measured. Useful for checking the maths, never as proof that real phones work.</p>
+        <div class="row" id="sims"></div>
+        <div class="row">
+          <label>Hand <select id="hand"><option value="right">right</option><option value="left">left</option></select></label>
+          <label>Mode <select id="mode"><option value="rally">rally</option><option value="serve">serve</option></select></label>
+          <label>Rate <select id="rate"><option>60</option><option>50</option><option>100</option><option>30</option></select></label>
+          <label>Speed <input id="strength" type="range" min="0.5" max="2" step="0.1" value="1" /></label>
+        </div>
+      </section>
+      <section>
+        <h2>Signals</h2>
+        <canvas id="chart" width="900" height="360" role="img" aria-label="Angular velocity and acceleration over the last four seconds"></canvas>
+        <p class="legend"><span class="k w">Angular speed, rad/s</span><span class="k a">Arm acceleration, m/s²</span><span class="k s">Swing detected</span></p>
+        <table id="values"></table>
+      </section>
+      <section>
+        <h2>Detections</h2>
+        <div class="scrollx"><table id="log"><thead><tr><th>Swing</th><th>Power</th><th>Aim</th><th>Confidence</th><th>Peak rad/s</th><th>Peak m/s²</th><th>Angle °</th><th>Length ms</th><th>Lift</th><th>Backswing</th><th>Peak to detection ms</th></tr></thead><tbody></tbody></table></div>
+        <p class="note">"Peak to detection" is measured on the sensor clock. Time from detection to the game is shown on the computer: press F2 during a match.</p>
+      </section>
+      <section>
+        <h2>Thresholds</h2>
+        <div id="sliders"></div>
+        <div class="row"><button id="reset">Restore defaults</button><button id="copy">Copy as JSON</button></div>
+      </section>
+    </main>
+    <script type="module" src="/src/lab/main.ts"></script>
+  </body>
+</html>

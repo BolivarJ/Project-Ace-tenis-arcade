@@ -1,0 +1,40 @@
+# Cloudflare: runs when the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets exist.
+# GitHub Pages (optional mirror of the game): runs when the VITE_SERVER_URL variable points to the Worker.
+name: Deploy
+on:
+  workflow_dispatch:
+  push: { branches: [main] }
+permissions: { contents: read }
+concurrency: { group: deploy, cancel-in-progress: false }
+jobs:
+  cloudflare:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck && npm run build && npm test
+      - if: env.CLOUDFLARE_API_TOKEN != ''
+        run: npx wrangler deploy
+      - if: env.CLOUDFLARE_API_TOKEN == ''
+        run: echo "::notice::Skipped, no CLOUDFLARE_API_TOKEN secret."
+  pages:
+    if: vars.VITE_SERVER_URL != ''
+    runs-on: ubuntu-latest
+    permissions: { contents: read, pages: write, id-token: write }
+    environment: { name: github-pages, url: '${{ steps.d.outputs.page_url }}' }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci && npm run build
+        env: { VITE_SERVER_URL: '${{ vars.VITE_SERVER_URL }}' }
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with: { path: dist }
+      - id: d
+        uses: actions/deploy-pages@v5

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <script>/* Motion sensors need https. Local and private addresses are left alone for development. */ if (location.protocol === 'http:' && !isSecureContext && /\.[a-z]{2,}$/i.test(location.hostname) && !/\.(local|lan|internal)$/i.test(location.hostname)) location.replace('https:' + location.href.slice(5));</script>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Arcade tennis in your browser. Your phone is the racket." />
+    <meta name="theme-color" content="#14224a" />
+    <meta property="og:title" content="Project Ace" />
+    <meta property="og:description" content="Arcade tennis in your browser. Your phone is the racket." />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <title>Project Ace</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

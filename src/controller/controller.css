@@ -1,0 +1,34 @@
+:root { --ink: #14224a; --ink-2: #1e3068; --chalk: #fbfaf4; --ball: #e2f24b; --me: #f2553d; font-family: 'Saira Variable', system-ui, sans-serif; line-height: 1.3; color-scheme: dark; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body, #root { height: 100%; margin: 0; overscroll-behavior: none; }
+body { background: var(--ink); color: var(--chalk); overflow: hidden; position: fixed; inset: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: none; }
+h1, p, ul { margin: 0; } button, input { font: inherit; color: inherit; } button { border: 0; background: var(--ink-2); min-height: 48px; padding: 0 1.1rem; font-weight: 650; touch-action: manipulation; }
+:focus-visible { outline: 3px solid var(--ball); outline-offset: 2px; }
+.pad { height: 100%; display: grid; grid-template-rows: auto 1fr; border-left: 14px solid var(--me); } .pad.p1 { --me: #12a5a0; }
+header { display: flex; align-items: center; gap: .9rem; padding: max(.5rem, env(safe-area-inset-top)) max(.8rem, env(safe-area-inset-right)) .5rem 1rem; }
+.pad { grid-template-columns: minmax(0, 1fr); } .who { min-width: 0; font-size: 1.3rem; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.link { margin-left: auto; flex: none; white-space: nowrap; display: flex; align-items: center; gap: .45rem; font-size: .95rem; } .link i { width: 12px; height: 12px; border-radius: 50%; background: #6be38f; } .link.bad i { background: #ffb020; } .link em { font-style: normal; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sheet { display: flex; flex-direction: column; gap: .9rem; padding: 1rem max(1.1rem, env(safe-area-inset-right)) max(1.1rem, env(safe-area-inset-bottom)) 1.1rem; max-width: 640px; width: 100%; margin: 0 auto; height: 100%; }
+.scroll { overflow-y: auto; touch-action: pan-y; } .scroll > * { flex: none; }
+.sheet h1 { font-size: 1.75rem; font-weight: 800; font-stretch: 112%; line-height: 1.05; } .center { justify-content: center; text-align: center; align-items: center; }
+.sheet label { display: grid; gap: .3rem; font-weight: 600; } .sheet small { font-weight: 400; }
+.sheet input:not([type]), .code { background: var(--chalk); color: var(--ink); border: 0; border-radius: 0; padding: .6rem .8rem; font-size: 1.15rem; width: 100%; min-height: 48px; user-select: text; -webkit-user-select: text; } .code { font-size: 2.4rem !important; font-weight: 800; letter-spacing: .14em; text-align: center; text-transform: uppercase; }
+.go { background: var(--ball); color: var(--ink); font-size: 1.35rem; font-weight: 800; min-height: 62px; width: 100%; } .go:disabled { opacity: .4; } .go.off { background: var(--ink-2); color: var(--chalk); } .go:active { background: #f4ff94; }
+.alt { min-height: 54px; } .alert { background: #ffd166; color: #2a1c00; padding: .7rem .9rem; } .leave { background: #f2553d; color: #1b0d0a; } .facts { font-variant-numeric: tabular-nums; }
+.safety { padding-left: 1.15rem; display: grid; gap: .35rem; font-size: 1.06rem; } .duo { display: grid; grid-template-columns: 1fr 1fr; gap: .9rem; }
+.hand { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; min-width: 0; } .hand legend { font-weight: 600; padding: 0 0 .3rem; } .hand label { display: grid; place-items: center; min-height: 48px; background: var(--ink-2); position: relative; } .hand label.on { background: #2f6fd0; box-shadow: inset 0 -5px var(--ball); } .hand input { position: absolute; opacity: 0; inset: 0; pointer-events: none; }
+input[type=range] { width: 100%; height: 44px; accent-color: var(--ball); } .check { display: flex !important; align-items: center; min-height: 48px; } .check input { width: 26px; height: 26px; accent-color: var(--ball); }
+.bar { width: min(420px, 90%); height: 16px; background: var(--ink-2); } .bar i { display: block; height: 100%; background: var(--ball); transform-origin: left; }
+.phone-pose { perspective: 320px; height: 104px; display: grid; place-items: center; } .phone-pose i { width: 62px; height: 122px; border: 5px solid var(--chalk); border-radius: 13px; transform: rotateX(58deg); background: linear-gradient(var(--ball) 9px, transparent 9px); }
+.racket { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; padding: .5rem 1.2rem max(1.4rem, env(safe-area-inset-bottom)); overflow: hidden; }
+.strings { position: absolute; inset: 0; opacity: .13; pointer-events: none; background: repeating-linear-gradient(90deg, var(--chalk) 0 2px, transparent 2px 34px), repeating-linear-gradient(var(--chalk) 0 2px, transparent 2px 34px); }
+.flash { display: grid; justify-items: center; line-height: 1; animation: flash 1.5s both; pointer-events: none; z-index: 1; } .flash b { font-size: clamp(2.8rem, 15vmin, 6rem); font-weight: 850; font-stretch: 120%; letter-spacing: -.02em; } .flash span { font-size: 1.3rem; font-weight: 600; margin-top: .3rem; } .flash i { width: 64vw; max-width: 460px; height: 12px; background: var(--ball); margin-top: .8rem; transform-origin: left; }
+@keyframes flash { 0%, 70% { opacity: 1; } 100% { opacity: .25; } }
+.say { font-size: 1.3rem; font-weight: 600; text-align: center; z-index: 1; max-width: 30ch; pointer-events: none; } .racket .go { max-width: 460px; z-index: 3; }
+.meter { position: absolute; inset: auto 0 0; height: 12px; background: var(--ink-2); } .meter i { display: block; height: 100%; background: var(--me); transform-origin: left; transform: scaleX(0); }
+.swipe { position: absolute; inset: 0; touch-action: none; z-index: 2; display: grid; align-content: end; justify-items: center; padding: 1rem; } .swipe span { font-size: .95rem; text-align: center; }
+@media (orientation: landscape) and (max-height: 480px) { .sheet h1 { font-size: 1.4rem; } .sheet { gap: .6rem; padding-top: .4rem; } .safety { font-size: .98rem; } .go { min-height: 54px; } .phone-pose { height: 74px; } .racket .go { max-width: 320px; } }
+/* Narrow phones: the green dot and the milliseconds are enough; problems are still spelled out. */
+@media (max-width: 360px) { .link:not(.bad) .word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+
+.direct { display: grid; gap: .6rem; padding: .8rem .9rem; background: #ffd166; color: #2a1c00; } .direct .alt { background: #2a1c00; color: #ffd166; } .direct .alt:disabled { opacity: .6; } .slow-link { z-index: 3; background: #ffd166; color: #2a1c00; }

@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.wrangler/
+.vite.log
+*.log
+.env
+.env.*
+!.env.example
+.dev.vars*
+.DS_Store
+Thumbs.db
+test-results/
+.claude/settings.local.json
