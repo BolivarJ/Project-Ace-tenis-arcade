@@ -14,7 +14,7 @@ Three levels of evidence. Never report one as another.
 
 `npm run test:e2e` covers:
 
-- `match`: two emulated phones join by link, play a whole match and a rematch.
+- `match`: two emulated phones join by link, play a whole match and a rematch. With `RELAY=1`, both go through the server.
 - `resilience`: forced relay, a refused third phone, reload, dropped connection, closed room, and swipe mode in WebKit.
 - `direct`: a network where only real local addresses connect, before and after the player grants permission.
 - `screens`: every menu, both languages, keyboard play, pause, training, phone layouts and multitouch.

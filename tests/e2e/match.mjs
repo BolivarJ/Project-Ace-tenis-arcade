@@ -1,16 +1,18 @@
 // Two emulated phones play a complete match over WebRTC.
 import { check, createRoom, enableMotion, gesture, launch, openHost, openPhone, server, sleep, waitMatch } from './harness.mjs';
 const srv = await server(8791), b = await launch(), errors = [];
+// RELAY=1 forces both phones through the server, as on networks without a direct path.
+const want = process.env.RELAY ? 'relay' : 'p2p';
 try {
   const host = await openHost(b, srv.url, errors);
   await host.evaluate(() => localStorage.setItem('ace:prefs', JSON.stringify({ version: 1, state: { format: 'quick', lang: 'en', chars: ['mara', 'kofi'] } })));
   await host.reload();
   const code = await createRoom(host);
   const phones = [];
-  for (const name of ['Ana', 'Leo']) { const p = await openPhone(b, srv.url, code, { name, errors }); await enableMotion(p); phones.push(p); }
+  for (const name of ['Ana', 'Leo']) { const p = await openPhone(b, srv.url, code, { name, errors, query: want === 'relay' ? '&relay' : '' }); await enableMotion(p); phones.push(p); }
   await host.waitForFunction(() => window.ace.room?.players.every((p) => p.connected) && window.ace.room.players.length === 2);
-  await host.waitForFunction(() => [0, 1].every((i) => window.ace.link.transport(i) === 'p2p'), null, { timeout: 12000 });
-  check(true, 'both phones connected peer to peer');
+  await host.waitForFunction((want) => [0, 1].every((i) => window.ace.link.transport(i) === want), want, { timeout: 12000 });
+  check(true, want === 'relay' ? 'both phones connected through the server' : 'both phones connected peer to peer');
   for (const p of phones) await p.getByRole('button', { name: 'Ready', exact: true }).click();
   await waitMatch(host);
   check((await host.evaluate(() => window.ace.match.players.map((p) => p.name).join())) === 'Ana,Leo', 'names and seats carried into the match');
