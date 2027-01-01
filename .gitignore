@@ -10,4 +10,3 @@ dist/
 .DS_Store
 Thumbs.db
 test-results/
-.claude/settings.local.json
